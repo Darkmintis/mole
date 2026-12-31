@@ -9,21 +9,22 @@ import 'mole_source.dart';
 /// on disk (written by `flutter_cache_manager`, `cached_network_image`, etc.),
 /// not key/value pairs. This source only **reads and lists** them.
 ///
-/// - **Zero config**: with no arguments it inspects the app's temporary
-///   directory (the same directory the OS and cache packages use). Pass
-///   [directoryPath] (mainly for tests) to inspect somewhere else.
-/// - **Never creates, owns, or writes** to the cache layer - Mole only ever
-///   lists, deletes individual files, or clears the directory on explicit user
-///   command.
+/// - **Zero config**: with no arguments it inspects the app's own cache
+///   directory (the temporary directory on Android and iOS, the per-app cache
+///   directory on desktop, where the temporary directory is shared). Pass
+///   [directoryPath] to inspect somewhere else.
+/// - **Deletes only what the app owns**: delete and clear throw a [StateError]
+///   for a directory outside the app's cache, support or (mobile) documents
+///   folders.
 /// - **Read / delete only**: [setValue] throws, because files are never edited
 ///   through Mole.
 /// - **No live watch of external writes**: like SharedPreferences, the snapshot
 ///   refreshes on registration and on every Mole-performed mutation. External
 ///   writes (the cache package writing new files) appear on the next rescan.
 class MoleCacheSource implements MoleSource {
-  /// [directoryPath] overrides the directory used (for tests). When `null`,
-  /// the platform's temporary directory is resolved lazily on first watch.
-  MoleCacheSource({String? directoryPath}) : _directoryPath = directoryPath;
+  /// [directoryPath] overrides the inspected directory.
+  MoleCacheSource({String? directoryPath, this.name = 'Cache'})
+    : _directoryPath = directoryPath;
 
   final String? _directoryPath;
 
@@ -31,7 +32,7 @@ class MoleCacheSource implements MoleSource {
       StreamController<List<MoleDataEntry>>.broadcast(onListen: _emit);
 
   @override
-  String get name => 'Cache';
+  final String name;
 
   @override
   String get type => 'cache';
@@ -39,33 +40,27 @@ class MoleCacheSource implements MoleSource {
   @override
   Stream<List<MoleDataEntry>> watch() => _stream.stream;
 
-  Future<String?> _resolveDir() {
-    if (_directoryPath != null) return Future.value(_directoryPath);
-    return moleTempPath();
-  }
+  Future<String> _resolveDir() async => _directoryPath ?? await moleCachePath();
 
   Future<void> _emit() async {
     if (_stream.isClosed) return;
-    final dir = await _resolveDir();
-    if (dir == null || dir.isEmpty) {
-      if (!_stream.isClosed) _stream.add(<MoleDataEntry>[]);
-      return;
-    }
+    var entries = <MoleDataEntry>[];
     try {
-      final files = await listFiles(dir);
-      _stream.add([
-        for (final f in files)
-          MoleDataEntry(
-            key: relativePath(dir, f.path),
-            value: f,
-            sourceType: type,
-          ),
-      ]);
-    } on UnsupportedError {
-      if (!_stream.isClosed) _stream.add(<MoleDataEntry>[]);
-    } catch (_) {
-      if (!_stream.isClosed) _stream.add(<MoleDataEntry>[]);
+      final dir = await _resolveDir();
+      if (dir.isNotEmpty) {
+        entries = [
+          for (final f in await listFiles(dir))
+            MoleDataEntry(
+              key: relativePath(dir, f.path),
+              value: f,
+              sourceType: type,
+            ),
+        ];
+      }
+    } on Object {
+      // No cache directory on this platform, or it cannot be read.
     }
+    if (!_stream.isClosed) _stream.add(entries);
   }
 
   @override
@@ -79,18 +74,23 @@ class MoleCacheSource implements MoleSource {
   @override
   Future<void> deleteValue(String key) async {
     final dir = await _resolveDir();
-    if (dir == null || dir.isEmpty) return;
-    final absolute = '$dir/$key';
-    await deleteFile(absolute);
-    await _emit();
+    if (dir.isEmpty) return;
+    try {
+      await deleteFile(dir, key);
+    } finally {
+      await _emit();
+    }
   }
 
   @override
   Future<void> clearAll() async {
     final dir = await _resolveDir();
-    if (dir == null || dir.isEmpty) return;
-    await clearDirectory(dir);
-    await _emit();
+    if (dir.isEmpty) return;
+    try {
+      await clearDirectory(dir);
+    } finally {
+      await _emit();
+    }
   }
 
   void dispose() {

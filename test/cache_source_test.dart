@@ -1,23 +1,23 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mole/mole.dart';
+
+import 'support/fake_path_provider.dart';
 
 void main() {
   group('MoleCacheSource', () {
+    late FakePathProvider paths;
     late Directory temp;
 
     setUp(() async {
-      temp = await Directory.systemTemp.createTemp('mole_cache_test');
+      paths = await FakePathProvider.install();
+      temp = paths.appCache;
     });
 
-    tearDown(() async {
-      if (await temp.exists()) {
-        await temp.delete(recursive: true);
-      }
-    });
+    tearDown(() => paths.delete());
 
     test('lists files written into the cache directory', () async {
       await File('${temp.path}/a.json').writeAsString('{}');
