@@ -11,6 +11,8 @@ analyzer:
     invalid_assignment: error
     prefer_initializing_formals: ignore
     type_init_formals: ignore
+  exclude:
+    - build/**
 
 linter:
   rules:

@@ -45,5 +45,4 @@ app.*.map.json
 .fvm/versions
 .fvm/release
 
-# Local-only notes, never published
 .local/
