@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mole/mole.dart';
 import 'package:mole/secure_storage.dart';
@@ -27,10 +27,6 @@ Future<void> main() async {
   );
 
   runApp(
-    MoleExampleApp(
-      prefs: prefs,
-      box: box,
-      storageRevision: storageRevision,
-    ),
+    MoleExampleApp(prefs: prefs, box: box, storageRevision: storageRevision),
   );
 }

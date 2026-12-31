@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../config/mole_config.dart';
 import '../core/mole_store.dart';
@@ -26,7 +26,8 @@ const _kLongPressHide = Duration(milliseconds: 450);
 ///
 /// Drag uses pan-only gestures (no competing tap) and snaps to the nearer
 /// horizontal edge on release — same model as Sway's floating button.
-/// Long-press hides until hot reload / hot restart.
+/// Long-press hides until hot reload / hot restart, except in release builds,
+/// where the warning border must stay visible.
 /// Position is remembered for the process so closing the inspector does not
 /// reset the bubble.
 class MoleBubble extends StatefulWidget {
@@ -162,6 +163,8 @@ class _MoleBubbleState extends State<MoleBubble> {
   void _onPanStart(DragStartDetails details) {
     _dragDistance = 0;
     _longPressTimer?.cancel();
+    // The release warning must stay on screen.
+    if (widget.showReleaseTag) return;
     _longPressTimer = Timer(_kLongPressHide, () {
       if (_dragDistance < _dragTapSlop && mounted && !_userHidden) {
         _hideBubble();
@@ -183,7 +186,7 @@ class _MoleBubbleState extends State<MoleBubble> {
   void _onPanEnd(DragEndDetails details) {
     _longPressTimer?.cancel();
     _longPressTimer = null;
-    if (!mounted || _userHidden) return;
+    if (!mounted || (_userHidden && !widget.showReleaseTag)) return;
     if (_dragDistance < _dragTapSlop) {
       widget.onOpen();
       return;
@@ -216,7 +219,7 @@ class _MoleBubbleState extends State<MoleBubble> {
 
   @override
   Widget build(BuildContext context) {
-    if (_userHidden) return const SizedBox.shrink();
+    if (_userHidden && !widget.showReleaseTag) return const SizedBox.shrink();
 
     final media = MediaQuery.of(context);
     // The first frame can report a 0×0 screen; clamp bounds would be invalid.

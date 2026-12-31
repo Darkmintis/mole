@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hive/hive.dart';
 import 'package:mole/mole.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,12 +7,7 @@ import 'screens/home_screen.dart';
 import 'theme/app_theme.dart';
 
 class MoleExampleApp extends StatelessWidget {
-  const MoleExampleApp({
-    super.key,
-    this.prefs,
-    this.box,
-    this.storageRevision,
-  });
+  const MoleExampleApp({super.key, this.prefs, this.box, this.storageRevision});
 
   final SharedPreferences? prefs;
   final Box? box;

@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../config/mole_config.dart';
 import '../core/mole_store.dart';
 import '../sources/mole_source.dart';
+import 'mole_actions.dart';
+import 'mole_shell.dart';
 import 'mole_source_view.dart';
-import 'mole_theme.dart';
 
 /// Dashboard home: list of storage sources the host app registered via
 /// [Mole.install] / [Mole.addSources], with live entry counts.
@@ -47,7 +48,7 @@ class _MoleDashboardState extends State<MoleDashboard> {
     if (mounted) setState(() {});
   }
 
-  void _openSource(MoleSource source) {
+  void _openSource(BuildContext context, MoleSource source) {
     Navigator.of(context).push(
       PageRouteBuilder<void>(
         opaque: true,
@@ -63,10 +64,14 @@ class _MoleDashboardState extends State<MoleDashboard> {
     );
   }
 
-  Future<void> _confirmClearSource(MoleSource source) async {
+  Future<void> _confirmClearSource(
+    BuildContext context,
+    MoleSource source,
+  ) async {
     final count = widget.store.countOf(source);
     final confirmed = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Clear this source?'),
         content: Text(
@@ -90,14 +95,19 @@ class _MoleDashboardState extends State<MoleDashboard> {
       ),
     );
 
-    if (confirmed == true && mounted) {
-      await widget.store.clearSource(source);
+    if (confirmed == true && context.mounted) {
+      await runStorageAction(
+        context,
+        'Could not clear ${source.name}',
+        () => widget.store.clearSource(source),
+      );
     }
   }
 
-  Future<void> _confirmClearAll() async {
+  Future<void> _confirmClearAll(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Clear everything?'),
         content: const Text(
@@ -121,8 +131,12 @@ class _MoleDashboardState extends State<MoleDashboard> {
       ),
     );
 
-    if (confirmed == true && mounted) {
-      await widget.store.clearAll();
+    if (confirmed == true && context.mounted) {
+      await runStorageAction(
+        context,
+        'Could not clear everything',
+        widget.store.clearAll,
+      );
       widget.onClearAll?.call();
     }
   }
@@ -131,10 +145,10 @@ class _MoleDashboardState extends State<MoleDashboard> {
   Widget build(BuildContext context) {
     final sources = widget.store.sources;
 
-    return MoleTheme.wrap(
-      context,
-      (context) => Scaffold(
+    return MoleShell(
+      builder: (context) => Scaffold(
         appBar: AppBar(
+          leading: MoleShell.leading(context),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -160,7 +174,7 @@ class _MoleDashboardState extends State<MoleDashboard> {
             if (sources.isNotEmpty && widget.onClearAll != null)
               IconButton(
                 tooltip: 'Clear everything',
-                onPressed: _confirmClearAll,
+                onPressed: () => _confirmClearAll(context),
                 icon: const Icon(Icons.delete_forever_rounded),
               ),
           ],
@@ -197,7 +211,7 @@ class _MoleDashboardState extends State<MoleDashboard> {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        '$count entr${count == 1 ? 'y' : 'ies'} · $count',
+                        '$count entr${count == 1 ? 'y' : 'ies'}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -211,7 +225,8 @@ class _MoleDashboardState extends State<MoleDashboard> {
                                 Icons.delete_outline_rounded,
                                 size: 20,
                               ),
-                              onPressed: () => _confirmClearSource(source),
+                              onPressed: () =>
+                                  _confirmClearSource(context, source),
                             ),
                           if (count > 0)
                             IconButton(
@@ -220,13 +235,15 @@ class _MoleDashboardState extends State<MoleDashboard> {
                                 Icons.chevron_right_rounded,
                                 size: 20,
                               ),
-                              onPressed: () => _openSource(source),
+                              onPressed: () => _openSource(context, source),
                             ),
                         ],
                       ),
-                      onTap: count > 0 ? () => _openSource(source) : null,
+                      onTap: count > 0
+                          ? () => _openSource(context, source)
+                          : null,
                       onLongPress: count > 0
-                          ? () => _confirmClearSource(source)
+                          ? () => _confirmClearSource(context, source)
                           : null,
                     ),
                   );
@@ -274,18 +291,16 @@ class _EmptyState extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               'No sources registered',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             Text(
               'Register storage instances in Mole.install(sources: …) '
               'to inspect them here.',
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ),

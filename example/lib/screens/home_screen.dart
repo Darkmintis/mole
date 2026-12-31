@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hive/hive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,12 +6,7 @@ import '../services/storage_service.dart';
 
 /// One single form-based demo screen that exercises all 4 registered sources.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    super.key,
-    this.prefs,
-    this.box,
-    this.storageRevision,
-  });
+  const HomeScreen({super.key, this.prefs, this.box, this.storageRevision});
 
   final SharedPreferences? prefs;
   final Box? box;
@@ -60,8 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _prefsNotice =
           'Updated from Mole - form reloaded from SharedPreferences.';
     }
-    _secureNotice =
-        'Updated from Mole - check auth_token in Secure Storage.';
+    _secureNotice = 'Updated from Mole - check auth_token in Secure Storage.';
     _hiveNotice = 'Updated from Mole - check profile keys in Hive.';
     _cacheNotice = 'Updated from Mole - rescan Cache in the inspector.';
     setState(() {});
@@ -132,45 +126,45 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _savePrefs() => _runSection(
-        label: 'Save preferences',
-        action: () => StorageService.savePrefs(
-          _prefs!,
-          name: _nameController.text.trim(),
-          darkMode: _darkMode,
-          notifications: _notifications,
-        ),
-        setNotice: (message) => _prefsNotice = message,
-        successMessage:
-            'SharedPreferences saved (name, dark_mode, notifications). '
-            'Open Mole to inspect.',
-      );
+    label: 'Save preferences',
+    action: () => StorageService.savePrefs(
+      _prefs!,
+      name: _nameController.text.trim(),
+      darkMode: _darkMode,
+      notifications: _notifications,
+    ),
+    setNotice: (message) => _prefsNotice = message,
+    successMessage:
+        'SharedPreferences saved (name, dark_mode, notifications). '
+        'Open Mole to inspect.',
+  );
 
   Future<void> _login() => _runSection(
-        label: 'Login',
-        action: StorageService.login,
-        setNotice: (message) => _secureNotice = message,
-        successMessage:
-            'auth_token written to Secure Storage. '
-            'It is masked in Mole until you tap reveal.',
-      );
+    label: 'Login',
+    action: StorageService.login,
+    setNotice: (message) => _secureNotice = message,
+    successMessage:
+        'auth_token written to Secure Storage. '
+        'It is masked in Mole until you tap reveal.',
+  );
 
   Future<void> _saveProfile() => _runSection(
-        label: 'Save profile',
-        action: () => StorageService.saveProfile(_box!),
-        setNotice: (message) => _hiveNotice = message,
-        successMessage:
-            'Hive profile map + image bytes saved. '
-            'Open Mole to browse thumbnails.',
-      );
+    label: 'Save profile',
+    action: () => StorageService.saveProfile(_box!),
+    setNotice: (message) => _hiveNotice = message,
+    successMessage:
+        'Hive profile map + image bytes saved. '
+        'Open Mole to browse thumbnails.',
+  );
 
   Future<void> _saveCache() => _runSection(
-        label: 'Cache image',
-        action: StorageService.writeCache,
-        setNotice: (message) => _cacheNotice = message,
-        successMessage:
-            'profile.png and summary.json written to the app cache dir. '
-            'Open Mole Cache source to view them.',
-      );
+    label: 'Cache image',
+    action: StorageService.writeCache,
+    setNotice: (message) => _cacheNotice = message,
+    successMessage:
+        'profile.png and summary.json written to the app cache dir. '
+        'Open Mole Cache source to view them.',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -184,8 +178,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? () {
                     _loadIntoForm();
                     setState(() {
-                      _prefsNotice =
-                          'Reloaded from SharedPreferences.';
+                      _prefsNotice = 'Reloaded from SharedPreferences.';
                     });
                   }
                 : null,
@@ -417,10 +410,8 @@ class _SectionNotice extends StatelessWidget {
       padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
       child: Text(
         message!,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.primary,
-              fontWeight: FontWeight.w600,
-            ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
       ),
     );
   }

@@ -50,7 +50,7 @@ class MoleConfig {
   /// when exceeded, shows a small red warning dot on the floating bubble.
   final int cacheSizeWarningThresholdMB;
 
-  /// Optional navigator key for [MaterialApp.router] / GoRouter.
+  /// Optional navigator key for `MaterialApp.router` / GoRouter.
   ///
   /// Pass your app's existing key (the same one given to GoRouter). When null,
   /// Mole uses its built-in [Mole.navigatorKey].

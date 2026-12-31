@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/mole_store.dart';
+import '../core/mole_value_coercion.dart';
 import '../sources/mole_source.dart';
-import 'mole_theme.dart';
+import 'mole_actions.dart';
+import 'mole_shell.dart';
 import 'mole_value_renderer.dart';
 
 /// Single entry: shows key/value (masked when sensitive), with **Edit** and
@@ -48,55 +50,47 @@ class _MoleDetailViewState extends State<MoleDetailView> {
     return null;
   }
 
+  bool _closed = false;
+
   void _onStore() {
-    if (!mounted) return;
-    if (_currentEntry == null) {
-      Navigator.of(context).pop();
+    if (!mounted || _closed) return;
+    if (_currentEntry != null) {
+      setState(() {});
       return;
     }
-    setState(() {});
-  }
-
-  Future<void> _editValue() async {
-    final entry = _currentEntry ?? widget.entry;
-    final controller = TextEditingController(
-      text: entry.value?.toString() ?? '',
-    );
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Edit value'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            hintText: 'Value',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-
-    if (saved != null && mounted) {
-      await widget.store.setValue(widget.source, entry.key, saved);
+    // The entry is gone: close this screen once, and only this screen.
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      _closed = true;
+      Navigator.of(context).pop();
     }
   }
 
-  Future<void> _delete() async {
+  Future<void> _editValue(BuildContext context) async {
+    final entry = _currentEntry ?? widget.entry;
+    // A hidden value is never put into the text field.
+    final hidden = entry.isSensitive && !_revealed;
+    final initial = hidden ? '' : editableText(entry.value);
+    final saved = await showDialog<String>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) =>
+          _EditDialog(initial: initial, hidden: hidden, existing: entry.value),
+    );
+
+    // Saving without a change must not rewrite the value.
+    if (saved == null || saved == initial || !context.mounted) return;
+    await runStorageAction(
+      context,
+      'Could not save',
+      () => widget.store.setValue(widget.source, entry.key, saved),
+    );
+  }
+
+  Future<void> _delete(BuildContext context) async {
     final entry = _currentEntry ?? widget.entry;
     final confirmed = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Delete?'),
         content: Text('Delete "${entry.key}"? This cannot be undone.'),
@@ -117,126 +111,204 @@ class _MoleDetailViewState extends State<MoleDetailView> {
       ),
     );
 
-    if (confirmed == true && mounted) {
-      await widget.store.deleteValue(widget.source, entry.key);
+    if (confirmed == true && context.mounted) {
+      await runStorageAction(
+        context,
+        'Could not delete',
+        () => widget.store.deleteValue(widget.source, entry.key),
+      );
     }
   }
 
-  Future<void> _copy() async {
+  Future<void> _copy(BuildContext context) async {
     final entry = _currentEntry ?? widget.entry;
-    final text = entry.isSensitive
-        ? '(sensitive)'
-        : '${entry.key} = ${entry.value}';
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Copied to clipboard')));
+    final messenger = ScaffoldMessenger.of(context);
+    var message = 'Reveal the value to copy it';
+    if (!entry.isSensitive || _revealed) {
+      final value = entry.value;
+      final text = isEditableValue(value) && (value is Map || value is List)
+          ? editableText(value)
+          : '$value';
+      await Clipboard.setData(ClipboardData(text: '${entry.key} = $text'));
+      message = 'Copied to clipboard';
+    }
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
     final entry = _currentEntry ?? widget.entry;
 
-    return MoleTheme.wrap(context, (context) {
-      final scheme = Theme.of(context).colorScheme;
+    return MoleShell(
+      builder: (context) {
+        final scheme = Theme.of(context).colorScheme;
 
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(entry.key),
-          actions: [
-            if (widget.source.type == 'secure')
-              IconButton(
-                tooltip: _revealed ? 'Hide value' : 'Reveal value',
-                isSelected: _revealed,
-                onPressed: () => setState(() => _revealed = !_revealed),
-                icon: Icon(
-                  _revealed
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+        return Scaffold(
+          appBar: AppBar(
+            leading: MoleShell.leading(context),
+            title: Text(entry.key),
+            actions: [
+              if (entry.isSensitive)
+                IconButton(
+                  tooltip: _revealed ? 'Hide value' : 'Reveal value',
+                  isSelected: _revealed,
+                  onPressed: () => setState(() => _revealed = !_revealed),
+                  icon: Icon(
+                    _revealed
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
                 ),
-              ),
-            IconButton(
-              tooltip: 'Copy',
-              onPressed: _copy,
-              icon: const Icon(Icons.copy_rounded),
-            ),
-            if (MoleValueRenderer.canEdit(entry))
               IconButton(
-                tooltip: 'Edit',
-                onPressed: _editValue,
-                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Copy',
+                onPressed: () => _copy(context),
+                icon: const Icon(Icons.copy_rounded),
               ),
-          ],
-        ),
-        body: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            24 + MediaQuery.paddingOf(context).bottom,
+              if (MoleValueRenderer.canEdit(entry))
+                IconButton(
+                  tooltip: 'Edit',
+                  onPressed: () => _editValue(context),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+            ],
           ),
-          children: [
-            Text(
-              'Key',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          body: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              24 + MediaQuery.paddingOf(context).bottom,
             ),
-            const SizedBox(height: 4),
-            SelectableText(
-              entry.key,
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Value',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            SizedBox(height: entry.isSensitive ? 6 : 8),
-            MoleValueRenderer(entry: entry, revealed: _revealed),
-            if (entry.isSensitive && !MoleValueRenderer.canEdit(entry))
-              const SizedBox(height: 8),
-            if (entry.isSensitive)
+            children: [
               Text(
-                'Sensitive value - masked by default. Use the eye icon to reveal.',
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                'Key',
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                if (MoleValueRenderer.canEdit(entry)) ...[
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _editValue,
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Edit'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+              const SizedBox(height: 4),
+              SelectableText(
+                entry.key,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Value',
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: entry.isSensitive ? 6 : 8),
+              MoleValueRenderer(entry: entry, revealed: _revealed),
+              if (entry.isSensitive && !MoleValueRenderer.canEdit(entry))
+                const SizedBox(height: 8),
+              if (entry.isSensitive)
+                Text(
+                  'Sensitive value - masked by default. Use the eye icon to reveal.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  if (MoleValueRenderer.canEdit(entry)) ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _editValue(context),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Edit'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.error,
-                      foregroundColor: scheme.onError,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.error,
+                        foregroundColor: scheme.onError,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () => _delete(context),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Delete'),
                     ),
-                    onPressed: _delete,
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    label: const Text('Delete'),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Text editor that only closes once the input fits the stored type.
+class _EditDialog extends StatefulWidget {
+  const _EditDialog({
+    required this.initial,
+    required this.hidden,
+    required this.existing,
+  });
+
+  final String initial;
+  final bool hidden;
+  final Object? existing;
+
+  @override
+  State<_EditDialog> createState() => _EditDialogState();
+}
+
+class _EditDialogState extends State<_EditDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final text = _controller.text;
+    if (text != widget.initial) {
+      try {
+        coerceEditedValue(text, widget.existing);
+      } on FormatException catch (error) {
+        setState(() => _error = error.message);
+        return;
+      }
+    }
+    Navigator.pop(context, text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit value'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        obscureText: widget.hidden,
+        maxLines: widget.hidden ? 1 : 6,
+        minLines: 1,
+        decoration: InputDecoration(
+          hintText: 'Value',
+          helperText: widget.hidden ? 'Empty keeps the current value' : null,
+          errorText: _error,
+          border: const OutlineInputBorder(),
         ),
-      );
-    });
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
   }
 }

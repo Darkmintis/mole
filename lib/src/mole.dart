@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'config/mole_config.dart';
 import 'core/mole_activation.dart';
@@ -35,7 +35,7 @@ class Mole {
   static final GlobalKey<NavigatorState> _defaultNavigatorKey =
       GlobalKey<NavigatorState>();
 
-  /// Attach to [MaterialApp.navigatorKey] or [GoRouter.navigatorKey].
+  /// Attach to `MaterialApp.navigatorKey` or `GoRouter.navigatorKey`.
   ///
   /// When [MoleConfig.navigatorKey] is set at [install], that key is returned
   /// so Mole uses your app's navigator (typical with GoRouter).
@@ -110,7 +110,7 @@ class Mole {
 
   /// Inserts the floating bubble overlay.
   ///
-  /// Prefer [builder] on your [MaterialApp] so this happens automatically.
+  /// Prefer [builder] on your `MaterialApp` so this happens automatically.
   static void showOverlay(BuildContext context) {
     if (!_activation.active || _store == null || _engine == null) return;
 
@@ -130,7 +130,7 @@ class Mole {
 
   /// Opens the dashboard as a full-screen route.
   ///
-  /// Prefer attaching [navigatorKey] to your [MaterialApp] / GoRouter so this
+  /// Prefer attaching [navigatorKey] to your `MaterialApp` / GoRouter so this
   /// works from [builder].
   ///
   /// Resolution order: injected [MoleConfig.navigatorKey], then the default
@@ -206,7 +206,7 @@ class Mole {
     );
   }
 
-  /// Attach Mole to [MaterialApp.builder].
+  /// Attach Mole to `MaterialApp.builder`.
   ///
   /// Also set [navigatorKey] on your app so the floating button can open
   /// the inspector:
@@ -219,7 +219,7 @@ class Mole {
   /// )
   /// ```
   ///
-  /// With [MaterialApp.router] / GoRouter:
+  /// With `MaterialApp.router` / GoRouter:
   ///
   /// ```dart
   /// GoRouter(navigatorKey: Mole.navigatorKey, …);

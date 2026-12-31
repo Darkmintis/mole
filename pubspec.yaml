@@ -1,8 +1,8 @@
 name: mole
 description: >-
-  Local storage inspector for Flutter - see, edit, and clear everything your
-  app has stored in SharedPreferences, Hive, Secure Storage, and caches.
-version: 0.1.5
+  On-device storage inspector for Flutter: view, edit and clear
+  SharedPreferences, Hive, secure storage and cache files in your app.
+version: 0.2.0
 license: MIT
 homepage: https://github.com/darkmintis/mole
 repository: https://github.com/darkmintis/mole
@@ -14,14 +14,15 @@ topics:
   - development
 
 environment:
-  sdk: ^3.12.1
-  flutter: ">=3.44.0"
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  cupertino_ui: ^1.0.0
   flutter_secure_storage: '>=9.2.4 <12.0.0'
-  hive: ^2.2.3
+  material_ui: ^1.14.0
   path_provider: ^2.1.4
   shared_preferences: ^2.3.4
 
@@ -29,5 +30,9 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  hive: ^2.2.3
+  hive_ce: ^2.11.0
+  path_provider_platform_interface: ^2.1.2
+  shared_preferences_platform_interface: ^2.4.1
 
 flutter:

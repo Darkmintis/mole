@@ -1,9 +1,14 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/mole_store.dart';
+import '../sources/mole_file_entry.dart';
 import '../sources/mole_source.dart';
+import 'mole_actions.dart';
 import 'mole_detail_view.dart';
-import 'mole_theme.dart';
+import 'mole_shell.dart';
 import 'mole_value_renderer.dart';
 
 /// Table/list of all keys + values in a single source, live-updating.
@@ -45,10 +50,41 @@ class _MoleSourceViewState extends State<MoleSourceView> {
   List<MoleDataEntry> get _visible {
     final all = widget.store.entriesOf(widget.source);
     if (_query.trim().isEmpty) return all;
-    return all.where((e) => e.matches(_query)).toList(growable: false);
+    // Searching hidden values would reveal them a character at a time.
+    return all
+        .where(
+          (e) => e.matches(
+            _query,
+            includeValue: !e.isSensitive || _sensitiveVisible,
+          ),
+        )
+        .toList(growable: false);
   }
 
-  Future<void> _openEntry(MoleDataEntry entry) async {
+  /// Every entry as JSON, with hidden values masked.
+  Future<void> _export(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final snapshot = <String, Object?>{
+      for (final e in widget.store.entriesOf(widget.source))
+        e.key: e.isSensitive && !_sensitiveVisible ? '***' : e.value,
+    };
+    final json = const JsonEncoder.withIndent(
+      '  ',
+      _encodable,
+    ).convert(snapshot);
+    await Clipboard.setData(ClipboardData(text: json));
+    messenger.showSnackBar(const SnackBar(content: Text('Copied as JSON')));
+  }
+
+  static Object? _encodable(Object? value) => switch (value) {
+    final MoleFileEntry file => {
+      'size': file.size,
+      'modified': file.modified?.toIso8601String(),
+    },
+    _ => '$value',
+  };
+
+  Future<void> _openEntry(BuildContext context, MoleDataEntry entry) async {
     await Navigator.of(context).push(
       PageRouteBuilder<void>(
         opaque: true,
@@ -68,10 +104,11 @@ class _MoleSourceViewState extends State<MoleSourceView> {
     );
   }
 
-  Future<void> _confirmClear() async {
+  Future<void> _confirmClear(BuildContext context) async {
     final count = widget.store.countOf(widget.source);
     final confirmed = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Clear this source?'),
         content: Text(
@@ -95,24 +132,32 @@ class _MoleSourceViewState extends State<MoleSourceView> {
       ),
     );
 
-    if (confirmed == true && mounted) {
-      await widget.store.clearSource(widget.source);
+    if (confirmed == true && context.mounted) {
+      await runStorageAction(
+        context,
+        'Could not clear ${widget.source.name}',
+        () => widget.store.clearSource(widget.source),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final all = widget.store.entriesOf(widget.source);
     final visible = _visible;
 
-    return MoleTheme.wrap(
-      context,
-      (context) => Scaffold(
+    return MoleShell(
+      builder: (context) => Scaffold(
         appBar: AppBar(
+          leading: MoleShell.leading(context),
           title: Text(widget.source.name),
           actions: [
-            if (widget.source.type == 'secure')
+            IconButton(
+              tooltip: 'Copy as JSON',
+              onPressed: all.isEmpty ? null : () => _export(context),
+              icon: const Icon(Icons.data_object_rounded),
+            ),
+            if (all.any((e) => e.isSensitive))
               IconButton(
                 tooltip: _sensitiveVisible
                     ? 'Hide sensitive values'
@@ -129,7 +174,7 @@ class _MoleSourceViewState extends State<MoleSourceView> {
               ),
             IconButton(
               tooltip: 'Clear ${widget.source.name}',
-              onPressed: all.isEmpty ? null : _confirmClear,
+              onPressed: all.isEmpty ? null : () => _confirmClear(context),
               icon: const Icon(Icons.delete_sweep_outlined),
             ),
           ],
@@ -175,6 +220,7 @@ class _MoleSourceViewState extends State<MoleSourceView> {
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, index) {
                         final entry = visible[index];
+                        final scheme = Theme.of(context).colorScheme;
                         return ListTile(
                           dense: true,
                           leading: CircleAvatar(
@@ -203,7 +249,7 @@ class _MoleSourceViewState extends State<MoleSourceView> {
                             revealed: _sensitiveVisible,
                             compact: true,
                           ),
-                          onTap: () => _openEntry(entry),
+                          onTap: () => _openEntry(context, entry),
                         );
                       },
                     ),
@@ -237,9 +283,8 @@ class _EmptyState extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               searching ? 'No matches' : 'Empty source',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             Text(
@@ -247,9 +292,8 @@ class _EmptyState extends StatelessWidget {
                   ? 'No keys match your search.'
                   : 'This source has no stored values.',
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ),

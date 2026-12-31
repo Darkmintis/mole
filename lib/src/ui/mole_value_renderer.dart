@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../core/mole_entry.dart';
+import '../core/mole_value_coercion.dart';
 import '../sources/cache_lister.dart';
 
 /// One shared value renderer used by every source's list and detail views.
@@ -35,15 +36,11 @@ class MoleValueRenderer extends StatelessWidget {
   /// Whether to render a compact, decode-free row for list contexts.
   final bool compact;
 
-  /// Central, single source of truth for the editing rule:
-  /// only primitives and JSON-safe `Map`/`List` values are editable.
-  /// Raw bytes (Hive `Uint8List`) and Cache files are **view/delete only**.
-  static bool canEdit(MoleDataEntry entry) {
-    final v = entry.value;
-    if (entry.sourceType == 'cache') return false; // files are never edited
-    if (v is Uint8List) return false; // raw bytes are never edited
-    return true;
-  }
+  /// The single editing rule: only values that keep their type through a text
+  /// editor. Bytes, cache files, custom objects and `DateTime`s are view and
+  /// delete only.
+  static bool canEdit(MoleDataEntry entry) =>
+      entry.sourceType != 'cache' && isEditableValue(entry.value);
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +61,7 @@ class MoleValueRenderer extends StatelessWidget {
     if (v is num || v is bool) return _TextDetail(text: v.toString());
     if (v == null) return const _TextDetail(text: 'null');
 
-    return _TextDetail(text: 'Unsupported value of type ${v.runtimeType}');
+    return _TextDetail(text: '$v (${v.runtimeType}, view only)');
   }
 
   Widget _masked() {
@@ -158,7 +155,7 @@ class _Compact extends StatelessWidget {
   }
 
   String _modifiedTime(DateTime d) {
-    final h = d.hour.clamp(1, 12);
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
     final m = '${d.minute}'.padLeft(2, '0');
     final ap = d.hour < 12 ? 'AM' : 'PM';
     return '$h:$m $ap';
