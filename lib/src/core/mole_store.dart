@@ -125,13 +125,22 @@ class MoleStore extends ChangeNotifier {
     _scheduleNotify();
   }
 
-  /// Clears every registered source.
+  /// Clears every registered source. A source that fails does not stop the
+  /// others; the first failure is rethrown afterwards.
   Future<void> clearAll() async {
+    Object? failure;
+    StackTrace? trace;
     for (final source in List<MoleSource>.of(_sources)) {
-      await source.clearAll();
+      try {
+        await source.clearAll();
+      } on Object catch (error, stackTrace) {
+        failure ??= error;
+        trace ??= stackTrace;
+      }
     }
     onStorageChanged?.call();
     _scheduleNotify();
+    if (failure != null) Error.throwWithStackTrace(failure, trace!);
   }
 
   /// Forces every source to re-read its backing storage and re-emit its
@@ -144,10 +153,10 @@ class MoleStore extends ChangeNotifier {
   Future<void> rescan() async {
     if (_disposed) return;
     for (final source in List<MoleSource>.of(_sources)) {
-      final sub = _subs.remove(source);
-      if (sub != null) {
-        await sub.cancel();
-      }
+      // Not awaited: the listener is gone at once, and the future a cancelled
+      // broadcast subscription returns never completes under `FakeAsync`, which
+      // would hang the dashboard in widget tests.
+      unawaited(_subs.remove(source)?.cancel());
       // Re-listening runs the source's on-listen snapshot again, so it pulls
       // the freshest state from the backing storage (esp. non-notifying ones).
       // ignore: cancel_subscriptions - lifecycle managed by removeSource/dispose.

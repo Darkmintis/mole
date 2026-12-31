@@ -18,7 +18,7 @@ class MoleDataEntry {
   final dynamic value;
 
   /// Machine identifier of the source type: `prefs` | `hive` | `secure` |
-  /// `isar`.
+  /// `cache`.
   final String sourceType;
 
   /// Whether this value must be masked by default in the UI.
@@ -32,11 +32,12 @@ class MoleDataEntry {
     return '${text.substring(0, 120)}…';
   }
 
-  bool matches(String query) {
+  /// Whether the key, or with [includeValue] the value, contains [query].
+  bool matches(String query, {bool includeValue = true}) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return true;
     return key.toLowerCase().contains(q) ||
-        (value?.toString().toLowerCase().contains(q) ?? false);
+        includeValue && (value?.toString().toLowerCase().contains(q) ?? false);
   }
 
   @override

@@ -13,14 +13,14 @@ import 'mole_source.dart';
 /// refreshes when Mole itself mutates the store, and on registration.
 class MoleSecureStorageSource implements MoleSource {
   /// Wraps an existing [FlutterSecureStorage] instance for Mole inspection.
-  MoleSecureStorageSource(this.storage);
+  MoleSecureStorageSource(this.storage, {this.name = 'Secure Storage'});
 
   final FlutterSecureStorage storage;
   late final StreamController<List<MoleDataEntry>> _stream =
       StreamController<List<MoleDataEntry>>.broadcast(onListen: _emit);
 
   @override
-  String get name => 'Secure Storage';
+  final String name;
 
   @override
   String get type => 'secure';
@@ -30,16 +30,22 @@ class MoleSecureStorageSource implements MoleSource {
 
   Future<void> _emit() async {
     if (_stream.isClosed) return;
-    final all = await storage.readAll();
-    _stream.add([
-      for (final entry in all.entries)
-        MoleDataEntry(
-          key: entry.key,
-          value: entry.value,
-          sourceType: type,
-          isSensitive: true,
-        ),
-    ]);
+    try {
+      final all = await storage.readAll();
+      if (_stream.isClosed) return;
+      _stream.add([
+        for (final entry in all.entries)
+          MoleDataEntry(
+            key: entry.key,
+            value: entry.value,
+            sourceType: type,
+            isSensitive: true,
+          ),
+      ]);
+    } on Object catch (error, stackTrace) {
+      // readAll fails on some devices after a restore or a key change.
+      if (!_stream.isClosed) _stream.addError(error, stackTrace);
+    }
   }
 
   @override

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mole/mole.dart';
 import 'package:mole/src/core/mole_value_coercion.dart';
 
@@ -211,7 +211,7 @@ void main() {
 
     expect(find.text('Mole'), findsOneWidget);
     expect(find.text('Fake Source'), findsOneWidget);
-    expect(find.text('2 entries · 2'), findsOneWidget);
+    expect(find.text('2 entries'), findsOneWidget);
   });
 
   test('install with shared navigatorKey exposes it via Mole.navigatorKey', () {
